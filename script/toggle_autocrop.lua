@@ -253,6 +253,10 @@ local function cleanup_autocrop()
 end
 
 local function enable_autocrop()
+    if autocrop_state.active then
+        return false
+    end
+
     if mp.get_property_native("current-tracks/video/image") then
         msg.warn("Not available for image files")
         return false
@@ -278,37 +282,27 @@ local function enable_autocrop()
 end
 
 local function disable_autocrop()
-    cleanup_autocrop()
-    set_active(false)
-end
-
--- Returns whether the state has changed to the requested one.
-local function set_autocrop(enable)
-    if enable == autocrop_state.active then
+    if not autocrop_state.active then
         return false
     end
 
-    if enable then
-        return enable_autocrop()
-    end
-    disable_autocrop()
+    cleanup_autocrop()
+    set_active(false)
     return true
 end
 
 local function handle_toggle(operation)
     local enable = operation == "enable" or (operation == nil and not autocrop_state.active)
-    if not set_autocrop(enable) then
-        return
-    end
-
     if enable then
-        mp.osd_message(autocrop_opts.osd .. ": yes")
-    else
+        if enable_autocrop() then
+            mp.osd_message(autocrop_opts.osd .. ": yes")
+        end
+    elseif disable_autocrop() then
         mp.osd_message(autocrop_opts.osd .. ": no")
     end
 end
 
-mp.add_hook("on_unload", 50, function() set_autocrop(false) end)
+mp.add_hook("on_unload", 50, disable_autocrop)
 mp.register_script_message("toggle_autocrop", handle_toggle)
-mp.register_script_message("enable_autocrop", function() set_autocrop(true) end)
-mp.register_script_message("disable_autocrop", function() set_autocrop(false) end)
+mp.register_script_message("enable_autocrop", enable_autocrop)
+mp.register_script_message("disable_autocrop", disable_autocrop)
