@@ -1,4 +1,4 @@
-From d2c07d6f060d6d470b7bdbec9ae19c7a181d9d0c Mon Sep 17 00:00:00 2001
+From 7a753b989a200c17f4be99320d9f4191ccad66eb Mon Sep 17 00:00:00 2001
 From: sohnyj <271139641+sohnyj@users.noreply.github.com>
 Date: Sat, 7 Nov 2026 17:54:29 +0000
 Subject: [PATCH] avfilter: add cropdetect_cuda filter
@@ -43,10 +43,10 @@ index d08511f72a..35f0875ea1 100644
  #define __align__(N) __attribute__((aligned(N)))
  #define __inline__ __inline__ __attribute__((always_inline))
 diff --git a/configure b/configure
-index 3a0ee5ddfb..d00f2f9d86 100755
+index 33cd63d7cd..cf1984b4ad 100755
 --- a/configure
 +++ b/configure
-@@ -4150,6 +4150,8 @@ coreimagesrc_filter_deps="coreimage appkit"
+@@ -4176,6 +4176,8 @@ coreimagesrc_filter_deps="coreimage appkit"
  coreimagesrc_filter_extralibs="-framework OpenGL"
  cover_rect_filter_deps="avcodec avformat gpl"
  cropdetect_filter_deps="gpl"
@@ -56,10 +56,10 @@ index 3a0ee5ddfb..d00f2f9d86 100755
  deinterlace_qsv_filter_select="qsvvpp"
  deinterlace_vaapi_filter_deps="vaapi"
 diff --git a/doc/filters.texi b/doc/filters.texi
-index ec23628067..90b89ec9c5 100644
+index 9d7fd4132c..8aea5840ca 100644
 --- a/doc/filters.texi
 +++ b/doc/filters.texi
-@@ -28095,6 +28095,64 @@ JPEG (full) range
+@@ -28198,6 +28198,64 @@ JPEG (full) range
  
  @end table
  
@@ -125,7 +125,7 @@ index ec23628067..90b89ec9c5 100644
  @section overlay_cuda
  
 diff --git a/libavfilter/Makefile b/libavfilter/Makefile
-index dc5c083f01..619e1e83d9 100644
+index 59195842c2..e6689d9b34 100644
 --- a/libavfilter/Makefile
 +++ b/libavfilter/Makefile
 @@ -264,6 +264,8 @@ OBJS-$(CONFIG_CORR_FILTER)                   += vf_corr.o framesync.o
