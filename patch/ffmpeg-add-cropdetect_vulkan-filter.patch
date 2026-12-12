@@ -1,4 +1,4 @@
-From 8e90f048bef83caaeb6970eebe77abff3e580246 Mon Sep 17 00:00:00 2001
+From 397c9349586608bd18eb3e2652a0771e99db6645 Mon Sep 17 00:00:00 2001
 From: sohnyj <271139641+sohnyj@users.noreply.github.com>
 Date: Mon, 12 Oct 2026 22:43:43 +0900
 Subject: [PATCH] avfilter: add cropdetect_vulkan filter
@@ -30,10 +30,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  create mode 100644 libavfilter/vulkan/cropdetect.comp.glsl
 
 diff --git a/configure b/configure
-index 3a0ee5ddfb..106de69303 100755
+index 33cd63d7cd..c955c035c5 100755
 --- a/configure
 +++ b/configure
-@@ -4150,6 +4150,7 @@ coreimagesrc_filter_deps="coreimage appkit"
+@@ -4176,6 +4176,7 @@ coreimagesrc_filter_deps="coreimage appkit"
  coreimagesrc_filter_extralibs="-framework OpenGL"
  cover_rect_filter_deps="avcodec avformat gpl"
  cropdetect_filter_deps="gpl"
@@ -42,10 +42,10 @@ index 3a0ee5ddfb..106de69303 100755
  deinterlace_qsv_filter_select="qsvvpp"
  deinterlace_vaapi_filter_deps="vaapi"
 diff --git a/doc/filters.texi b/doc/filters.texi
-index ec23628067..dffe582584 100644
+index 9d7fd4132c..26f62e4d33 100644
 --- a/doc/filters.texi
 +++ b/doc/filters.texi
-@@ -30199,6 +30199,63 @@ Set "MPEG" range (16-235 in case of 8-bit luma).
+@@ -30302,6 +30302,63 @@ Set "MPEG" range (16-235 in case of 8-bit luma).
  
  @end table
  
@@ -110,7 +110,7 @@ index ec23628067..dffe582584 100644
  
  Flips an image vertically.
 diff --git a/libavfilter/Makefile b/libavfilter/Makefile
-index dc5c083f01..7966384a60 100644
+index 59195842c2..66df3b85e8 100644
 --- a/libavfilter/Makefile
 +++ b/libavfilter/Makefile
 @@ -264,6 +264,7 @@ OBJS-$(CONFIG_CORR_FILTER)                   += vf_corr.o framesync.o
