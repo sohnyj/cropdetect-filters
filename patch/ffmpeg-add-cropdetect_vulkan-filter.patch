@@ -1,4 +1,4 @@
-From 08b903fbd87711015b6d526f0c1ac4a5a3643a73 Mon Sep 17 00:00:00 2001
+From a810e65127864a888c74ec09110880a277b263df Mon Sep 17 00:00:00 2001
 From: sohnyj <271139641+sohnyj@users.noreply.github.com>
 Date: Mon, 12 Oct 2026 22:43:43 +0900
 Subject: [PATCH] avfilter: add cropdetect_vulkan filter
@@ -135,7 +135,7 @@ index 9f07bf83dc..9c2c500e6c 100644
  extern const FFFilter ff_vf_datascope;
 diff --git a/libavfilter/vf_cropdetect_vulkan.c b/libavfilter/vf_cropdetect_vulkan.c
 new file mode 100644
-index 0000000000..de355e0518
+index 0000000000..3230c967ac
 --- /dev/null
 +++ b/libavfilter/vf_cropdetect_vulkan.c
 @@ -0,0 +1,474 @@
@@ -499,7 +499,7 @@ index 0000000000..de355e0518
 +    return ff_vk_filter_init(ctx);
 +}
 +
-+static void cropdetect_vulkan_uninit(AVFilterContext *avctx)
++static av_cold void cropdetect_vulkan_uninit(AVFilterContext *avctx)
 +{
 +    CropDetectVulkanContext *s = avctx->priv;
 +    FFVulkanContext *vkctx = &s->vkctx;
