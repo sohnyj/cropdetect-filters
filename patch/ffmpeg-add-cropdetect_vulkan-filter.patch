@@ -1,4 +1,4 @@
-From 397c9349586608bd18eb3e2652a0771e99db6645 Mon Sep 17 00:00:00 2001
+From 08b903fbd87711015b6d526f0c1ac4a5a3643a73 Mon Sep 17 00:00:00 2001
 From: sohnyj <271139641+sohnyj@users.noreply.github.com>
 Date: Mon, 12 Oct 2026 22:43:43 +0900
 Subject: [PATCH] avfilter: add cropdetect_vulkan filter
@@ -22,10 +22,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  doc/filters.texi                        |  57 +++
  libavfilter/Makefile                    |   1 +
  libavfilter/allfilters.c                |   1 +
- libavfilter/vf_cropdetect_vulkan.c      | 500 ++++++++++++++++++++++++
+ libavfilter/vf_cropdetect_vulkan.c      | 474 ++++++++++++++++++++++++
  libavfilter/vulkan/Makefile             |   1 +
  libavfilter/vulkan/cropdetect.comp.glsl |  72 ++++
- 7 files changed, 633 insertions(+)
+ 7 files changed, 607 insertions(+)
  create mode 100644 libavfilter/vf_cropdetect_vulkan.c
  create mode 100644 libavfilter/vulkan/cropdetect.comp.glsl
 
@@ -135,10 +135,10 @@ index 9f07bf83dc..9c2c500e6c 100644
  extern const FFFilter ff_vf_datascope;
 diff --git a/libavfilter/vf_cropdetect_vulkan.c b/libavfilter/vf_cropdetect_vulkan.c
 new file mode 100644
-index 0000000000..69754b40c2
+index 0000000000..de355e0518
 --- /dev/null
 +++ b/libavfilter/vf_cropdetect_vulkan.c
-@@ -0,0 +1,500 @@
+@@ -0,0 +1,474 @@
 +/*
 + * This file is part of FFmpeg.
 + *
@@ -340,6 +340,7 @@ index 0000000000..69754b40c2
 +    VkImageView in_views[AV_NUM_DATA_POINTERS];
 +    VkImageMemoryBarrier2 img_bar[4];
 +    int nb_img_bar = 0;
++    VkBufferMemoryBarrier2 buf_bar;
 +
 +    FFVulkanContext *vkctx = &s->vkctx;
 +    FFVulkanFunctions *vk = &vkctx->vkfn;
@@ -395,41 +396,28 @@ index 0000000000..69754b40c2
 +                        VK_QUEUE_FAMILY_IGNORED);
 +
 +    /* zero sum buffer */
++    ff_vk_buf_barrier(buf_bar, sum_vk,
++                      NONE_KHR, NONE_KHR, NONE_KHR,
++                      TRANSFER_BIT, TRANSFER_WRITE_BIT, NONE_KHR,
++                      0, VK_WHOLE_SIZE);
 +    vk->CmdPipelineBarrier2(exec->buf, &(VkDependencyInfo) {
 +            .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
-+            .pBufferMemoryBarriers = &(VkBufferMemoryBarrier2) {
-+                .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
-+                .srcStageMask = VK_PIPELINE_STAGE_2_NONE,
-+                .dstStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-+                .dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-+                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-+                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-+                .buffer = sum_vk->buf,
-+                .size = sum_vk->size,
-+                .offset = 0,
-+            },
++            .pBufferMemoryBarriers = &buf_bar,
 +            .bufferMemoryBarrierCount = 1,
 +        });
 +
 +    vk->CmdFillBuffer(exec->buf, sum_vk->buf, 0, sum_vk->size, 0x0);
 +
++    ff_vk_buf_barrier(buf_bar, sum_vk,
++                      TRANSFER_BIT, TRANSFER_WRITE_BIT, NONE_KHR,
++                      COMPUTE_SHADER_BIT, SHADER_STORAGE_READ_BIT,
++                                          SHADER_STORAGE_WRITE_BIT,
++                      0, VK_WHOLE_SIZE);
 +    vk->CmdPipelineBarrier2(exec->buf, &(VkDependencyInfo) {
 +            .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
 +            .pImageMemoryBarriers = img_bar,
 +            .imageMemoryBarrierCount = nb_img_bar,
-+            .pBufferMemoryBarriers = &(VkBufferMemoryBarrier2) {
-+                .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
-+                .srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-+                .dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
-+                .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-+                .dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT |
-+                                 VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
-+                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-+                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-+                .buffer = sum_vk->buf,
-+                .size = sum_vk->size,
-+                .offset = 0,
-+            },
++            .pBufferMemoryBarriers = &buf_bar,
 +            .bufferMemoryBarrierCount = 1,
 +        });
 +
@@ -444,21 +432,14 @@ index 0000000000..69754b40c2
 +                    FFALIGN(in->height, s->shd.lg_size[1]) / s->shd.lg_size[1],
 +                    s->shd.lg_size[2]);
 +
++    ff_vk_buf_barrier(buf_bar, sum_vk,
++                      COMPUTE_SHADER_BIT, SHADER_STORAGE_READ_BIT,
++                                          SHADER_STORAGE_WRITE_BIT,
++                      TRANSFER_BIT, TRANSFER_READ_BIT, NONE_KHR,
++                      0, VK_WHOLE_SIZE);
 +    vk->CmdPipelineBarrier2(exec->buf, &(VkDependencyInfo) {
 +            .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
-+            .pBufferMemoryBarriers = &(VkBufferMemoryBarrier2) {
-+                .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
-+                .srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
-+                .dstStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-+                .srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT |
-+                                 VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
-+                .dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT,
-+                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-+                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-+                .buffer = sum_vk->buf,
-+                .size = sum_vk->size,
-+                .offset = 0,
-+            },
++            .pBufferMemoryBarriers = &buf_bar,
 +            .bufferMemoryBarrierCount = 1,
 +        });
 +
@@ -468,20 +449,13 @@ index 0000000000..69754b40c2
 +            .size = sum_size,
 +        });
 +
++    ff_vk_buf_barrier(buf_bar, read_vk,
++                      TRANSFER_BIT, TRANSFER_WRITE_BIT, NONE_KHR,
++                      HOST_BIT, HOST_READ_BIT, NONE_KHR,
++                      0, VK_WHOLE_SIZE);
 +    vk->CmdPipelineBarrier2(exec->buf, &(VkDependencyInfo) {
 +            .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
-+            .pBufferMemoryBarriers = &(VkBufferMemoryBarrier2) {
-+                .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
-+                .srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-+                .dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT,
-+                .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-+                .dstAccessMask = VK_ACCESS_2_HOST_READ_BIT,
-+                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-+                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-+                .buffer = read_vk->buf,
-+                .size = read_vk->size,
-+                .offset = 0,
-+            },
++            .pBufferMemoryBarriers = &buf_bar,
 +            .bufferMemoryBarrierCount = 1,
 +        });
 +
