@@ -89,13 +89,10 @@ local function insert_autocrop(filter_name, needs_upload)
     return true
 end
 
-local function clamp_crop(crop_size, crop_pos, min_size, max_size)
-    if max_size - crop_size <= max_size * autocrop_opts.crop_tolerance then
+local function validate_crop(crop_size, crop_pos, min_size, max_size)
+    if crop_size < min_size or max_size - crop_size <= max_size * autocrop_opts.crop_tolerance then
         return max_size, 0
     end
-
-    crop_size = math.max(crop_size, min_size)
-    crop_pos = math.min(crop_pos, max_size - crop_size)
 
     local margin_start = crop_pos
     local margin_end = max_size - crop_size - crop_pos
@@ -160,8 +157,8 @@ local function get_detected_crop(cropdetect_metadata)
     if w <= 0 or h <= 0 then return nil end
 
     local crop = { max_w = max_w, max_h = max_h }
-    crop.w, crop.x = clamp_crop(w, x, max_w * autocrop_opts.min_crop_width, max_w)
-    crop.h, crop.y = clamp_crop(h, y, max_h * autocrop_opts.min_crop_height, max_h)
+    crop.w, crop.x = validate_crop(w, x, max_w * autocrop_opts.min_crop_width, max_w)
+    crop.h, crop.y = validate_crop(h, y, max_h * autocrop_opts.min_crop_height, max_h)
     return crop
 end
 
