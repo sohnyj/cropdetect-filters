@@ -1,0 +1,700 @@
+From cc17150a976a25e178397787da1f216ea93fd624 Mon Sep 17 00:00:00 2001
+From: sohnyj <271139641+sohnyj@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 10:39:26 +0000
+Subject: [PATCH] tests/fate/cropdetect-hw: test cropdetect_vulkan and
+ cropdetect_cuda
+
+The hardware filters have to set the same metadata as cropdetect, so the
+three filters run the same tests against the same references, which are
+generated with cropdetect.
+
+The tests of the hardware filters need a device and are part of fate-hw.
+Those of cropdetect are part of fate, and tell a change of cropdetect
+from a fault of the hardware filters.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ tests/Makefile                                |  1 +
+ tests/fate/cropdetect-hw.mak                  | 61 +++++++++++++
+ tests/filtergraphs/cropdetect-limit-command   |  1 +
+ .../ref/fate/filter-cropdetect-limit-command  | 90 +++++++++++++++++++
+ tests/ref/fate/filter-cropdetect-nv12         | 90 +++++++++++++++++++
+ tests/ref/fate/filter-cropdetect-outliers     | 90 +++++++++++++++++++
+ tests/ref/fate/filter-cropdetect-p010         | 90 +++++++++++++++++++
+ tests/ref/fate/filter-cropdetect-yuv420p      | 90 +++++++++++++++++++
+ tests/ref/fate/filter-cropdetect-yuv444p10    | 90 +++++++++++++++++++
+ 9 files changed, 603 insertions(+)
+ create mode 100644 tests/fate/cropdetect-hw.mak
+ create mode 100644 tests/filtergraphs/cropdetect-limit-command
+ create mode 100644 tests/ref/fate/filter-cropdetect-limit-command
+ create mode 100644 tests/ref/fate/filter-cropdetect-nv12
+ create mode 100644 tests/ref/fate/filter-cropdetect-outliers
+ create mode 100644 tests/ref/fate/filter-cropdetect-p010
+ create mode 100644 tests/ref/fate/filter-cropdetect-yuv420p
+ create mode 100644 tests/ref/fate/filter-cropdetect-yuv444p10
+
+diff --git a/tests/Makefile b/tests/Makefile
+index 2189c8f30c..2917f33fc6 100644
+--- a/tests/Makefile
++++ b/tests/Makefile
+@@ -201,6 +201,7 @@ include $(SRC_PATH)/tests/fate/checkasm.mak
+ # Must be included after lavf-container.mak
+ include $(SRC_PATH)/tests/fate/concatdec.mak
+ include $(SRC_PATH)/tests/fate/cover-art.mak
++include $(SRC_PATH)/tests/fate/cropdetect-hw.mak
+ include $(SRC_PATH)/tests/fate/dashenc.mak
+ include $(SRC_PATH)/tests/fate/dca.mak
+ include $(SRC_PATH)/tests/fate/demux.mak
+diff --git a/tests/fate/cropdetect-hw.mak b/tests/fate/cropdetect-hw.mak
+new file mode 100644
+index 0000000000..09b59d13c8
+--- /dev/null
++++ b/tests/fate/cropdetect-hw.mak
+@@ -0,0 +1,61 @@
++# cropdetect_vulkan and cropdetect_cuda have to set the same metadata as
++# cropdetect, so they share its references. Generate them with cropdetect only.
++CROPDETECT_HW_TESTS = nv12 yuv420p p010 yuv444p10 outliers limit-command
++
++CROPDETECT_HW_DEPS = FFMPEG TESTSRC2_FILTER PAD_FILTER FORMAT_FILTER SCALE_FILTER \
++                     DRAWBOX_FILTER SENDCMD_FILTER METADATA_FILTER                \
++                     WRAPPED_AVFRAME_ENCODER NULL_MUXER FILE_PROTOCOL PIPE_PROTOCOL
++
++FATE_CROPDETECT_SW-$(call ALLYES, $(CROPDETECT_HW_DEPS) CROPDETECT_FILTER) := \
++    $(CROPDETECT_HW_TESTS:%=fate-filter-cropdetect-%)
++# The patches of the two hardware filters can be applied separately, so either
++# option may be unknown to configure, which ALLYES would not accept.
++ifdef CONFIG_CROPDETECT_VULKAN_FILTER
++FATE_CROPDETECT_VULKAN-$(call ALLYES, $(CROPDETECT_HW_DEPS) HWUPLOAD_FILTER) := \
++    $(CROPDETECT_HW_TESTS:%=fate-filter-cropdetect_vulkan-%)
++endif
++ifdef CONFIG_CROPDETECT_CUDA_FILTER
++FATE_CROPDETECT_CUDA-$(call ALLYES, $(CROPDETECT_HW_DEPS) HWUPLOAD_CUDA_FILTER) := \
++    $(CROPDETECT_HW_TESTS:%=fate-filter-cropdetect_cuda-%)
++endif
++
++FATE_CROPDETECT = $(FATE_CROPDETECT_SW-yes) $(FATE_CROPDETECT_VULKAN-yes) $(FATE_CROPDETECT_CUDA-yes)
++
++$(FATE_CROPDETECT): CMD = ffmpeg $(DEVICE) -lavfi "$(SOURCE),$(DETECT)=$(OPTIONS),metadata=print:file=-" -frames:v 10 -f null -
++$(FATE_CROPDETECT): REF = $(SRC_PATH)/tests/ref/fate/$(subst cropdetect_cuda,cropdetect,$(subst cropdetect_vulkan,cropdetect,$(@:fate-%=%)))
++
++$(FATE_CROPDETECT_SW-yes):     DETECT = cropdetect
++$(FATE_CROPDETECT_VULKAN-yes): DETECT = hwupload,cropdetect_vulkan
++$(FATE_CROPDETECT_VULKAN-yes): DEVICE = -init_hw_device vulkan=vk -filter_hw_device vk
++$(FATE_CROPDETECT_CUDA-yes):   DETECT = hwupload_cuda,cropdetect_cuda
++# cropdetect does not support p010, so it gets the same samples as yuv420p10.
++fate-filter-cropdetect-p010:   DETECT = scale,format=yuv420p10,cropdetect
++
++cropdetect_hw = $(filter %-$(1),$(FATE_CROPDETECT))
++
++$(call cropdetect_hw,nv12): SOURCE  = testsrc2=s=320x180,pad=320:240:0:30,format=nv12
++$(call cropdetect_hw,nv12): OPTIONS = round=2:reset=1
++
++$(call cropdetect_hw,yuv420p): SOURCE  = testsrc2=s=300x240,pad=360:240:28:0,format=yuv420p
++$(call cropdetect_hw,yuv420p): OPTIONS = round=2:reset=1
++
++$(call cropdetect_hw,p010): SOURCE  = testsrc2=s=322x182,pad=354:250:16:34,format=p010
++$(call cropdetect_hw,p010): OPTIONS = round=2:reset=1
++
++$(call cropdetect_hw,yuv444p10): SOURCE  = testsrc2=s=256x144,pad=300:200:22:28,format=yuv444p10
++$(call cropdetect_hw,yuv444p10): OPTIONS = round=16
++
++$(call cropdetect_hw,outliers): SOURCE  = testsrc2=s=280x180,pad=320:240:20:30,format=yuv420p,drawbox=y=8:h=2:c=white:t=fill,drawbox=x=6:w=2:c=white:t=fill
++$(call cropdetect_hw,outliers): OPTIONS = round=2:max_outliers=3
++
++# Gray bars, which are only below the limit that the command sets.
++$(call cropdetect_hw,limit-command): SOURCE  = testsrc2=s=320x180,pad=320:240:0:30:0x202020,format=yuv420p,sendcmd=f=$(TARGET_PATH)/tests/data/filtergraphs/cropdetect-limit-command
++$(call cropdetect_hw,limit-command): OPTIONS = round=2:reset=1
++$(call cropdetect_hw,limit-command): tests/data/filtergraphs/cropdetect-limit-command
++
++FATE_FFMPEG += $(FATE_CROPDETECT_SW-yes)
++FATE_HW-yes += $(FATE_CROPDETECT_VULKAN-yes) $(FATE_CROPDETECT_CUDA-yes)
++
++fate-filter-cropdetect:        $(FATE_CROPDETECT_SW-yes)
++fate-filter-cropdetect_vulkan: $(FATE_CROPDETECT_VULKAN-yes)
++fate-filter-cropdetect_cuda:   $(FATE_CROPDETECT_CUDA-yes)
+diff --git a/tests/filtergraphs/cropdetect-limit-command b/tests/filtergraphs/cropdetect-limit-command
+new file mode 100644
+index 0000000000..c42049bb07
+--- /dev/null
++++ b/tests/filtergraphs/cropdetect-limit-command
+@@ -0,0 +1 @@
++0.2 all limit 0.3;
+diff --git a/tests/ref/fate/filter-cropdetect-limit-command b/tests/ref/fate/filter-cropdetect-limit-command
+new file mode 100644
+index 0000000000..73c63f8bc2
+--- /dev/null
++++ b/tests/ref/fate/filter-cropdetect-limit-command
+@@ -0,0 +1,90 @@
++frame:2    pts:2       pts_time:0.08
++lavfi.cropdetect.x1=0
++lavfi.cropdetect.x2=319
++lavfi.cropdetect.y1=0
++lavfi.cropdetect.y2=239
++lavfi.cropdetect.w=320
++lavfi.cropdetect.h=240
++lavfi.cropdetect.x=0
++lavfi.cropdetect.y=0
++lavfi.cropdetect.limit=0.094118
++frame:3    pts:3       pts_time:0.12
++lavfi.cropdetect.x1=0
++lavfi.cropdetect.x2=319
++lavfi.cropdetect.y1=0
++lavfi.cropdetect.y2=239
++lavfi.cropdetect.w=320
++lavfi.cropdetect.h=240
++lavfi.cropdetect.x=0
++lavfi.cropdetect.y=0
++lavfi.cropdetect.limit=0.094118
++frame:4    pts:4       pts_time:0.16
++lavfi.cropdetect.x1=0
++lavfi.cropdetect.x2=319
++lavfi.cropdetect.y1=0
++lavfi.cropdetect.y2=239
++lavfi.cropdetect.w=320
++lavfi.cropdetect.h=240
++lavfi.cropdetect.x=0
++lavfi.cropdetect.y=0
++lavfi.cropdetect.limit=0.094118
++frame:5    pts:5       pts_time:0.2
++lavfi.cropdetect.x1=54
++lavfi.cropdetect.x2=319
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=266
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=54
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.300000
++frame:6    pts:6       pts_time:0.24
++lavfi.cropdetect.x1=54
++lavfi.cropdetect.x2=319
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=266
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=54
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.300000
++frame:7    pts:7       pts_time:0.28
++lavfi.cropdetect.x1=52
++lavfi.cropdetect.x2=319
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=268
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=52
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.300000
++frame:8    pts:8       pts_time:0.32
++lavfi.cropdetect.x1=52
++lavfi.cropdetect.x2=319
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=268
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=52
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.300000
++frame:9    pts:9       pts_time:0.36
++lavfi.cropdetect.x1=47
++lavfi.cropdetect.x2=319
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=272
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=48
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.300000
++frame:10   pts:10      pts_time:0.4
++lavfi.cropdetect.x1=42
++lavfi.cropdetect.x2=319
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=278
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=42
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.300000
+diff --git a/tests/ref/fate/filter-cropdetect-nv12 b/tests/ref/fate/filter-cropdetect-nv12
+new file mode 100644
+index 0000000000..53ee8292fe
+--- /dev/null
++++ b/tests/ref/fate/filter-cropdetect-nv12
+@@ -0,0 +1,90 @@
++frame:2    pts:2       pts_time:0.08
++lavfi.cropdetect.x1=0
++lavfi.cropdetect.x2=319
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=320
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=0
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.094118
++frame:3    pts:3       pts_time:0.12
++lavfi.cropdetect.x1=0
++lavfi.cropdetect.x2=319
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=320
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=0
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.094118
++frame:4    pts:4       pts_time:0.16
++lavfi.cropdetect.x1=0
++lavfi.cropdetect.x2=319
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=320
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=0
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.094118
++frame:5    pts:5       pts_time:0.2
++lavfi.cropdetect.x1=0
++lavfi.cropdetect.x2=319
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=320
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=0
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.094118
++frame:6    pts:6       pts_time:0.24
++lavfi.cropdetect.x1=0
++lavfi.cropdetect.x2=319
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=320
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=0
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.094118
++frame:7    pts:7       pts_time:0.28
++lavfi.cropdetect.x1=0
++lavfi.cropdetect.x2=319
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=320
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=0
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.094118
++frame:8    pts:8       pts_time:0.32
++lavfi.cropdetect.x1=0
++lavfi.cropdetect.x2=319
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=320
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=0
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.094118
++frame:9    pts:9       pts_time:0.36
++lavfi.cropdetect.x1=0
++lavfi.cropdetect.x2=319
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=320
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=0
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.094118
++frame:10   pts:10      pts_time:0.4
++lavfi.cropdetect.x1=0
++lavfi.cropdetect.x2=319
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=320
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=0
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.094118
+diff --git a/tests/ref/fate/filter-cropdetect-outliers b/tests/ref/fate/filter-cropdetect-outliers
+new file mode 100644
+index 0000000000..e53a8e511a
+--- /dev/null
++++ b/tests/ref/fate/filter-cropdetect-outliers
+@@ -0,0 +1,90 @@
++frame:2    pts:2       pts_time:0.08
++lavfi.cropdetect.x1=20
++lavfi.cropdetect.x2=299
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=280
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=20
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.094118
++frame:3    pts:3       pts_time:0.12
++lavfi.cropdetect.x1=20
++lavfi.cropdetect.x2=299
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=280
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=20
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.094118
++frame:4    pts:4       pts_time:0.16
++lavfi.cropdetect.x1=20
++lavfi.cropdetect.x2=299
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=280
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=20
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.094118
++frame:5    pts:5       pts_time:0.2
++lavfi.cropdetect.x1=20
++lavfi.cropdetect.x2=299
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=280
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=20
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.094118
++frame:6    pts:6       pts_time:0.24
++lavfi.cropdetect.x1=20
++lavfi.cropdetect.x2=299
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=280
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=20
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.094118
++frame:7    pts:7       pts_time:0.28
++lavfi.cropdetect.x1=20
++lavfi.cropdetect.x2=299
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=280
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=20
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.094118
++frame:8    pts:8       pts_time:0.32
++lavfi.cropdetect.x1=20
++lavfi.cropdetect.x2=299
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=280
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=20
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.094118
++frame:9    pts:9       pts_time:0.36
++lavfi.cropdetect.x1=20
++lavfi.cropdetect.x2=299
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=280
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=20
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.094118
++frame:10   pts:10      pts_time:0.4
++lavfi.cropdetect.x1=20
++lavfi.cropdetect.x2=299
++lavfi.cropdetect.y1=30
++lavfi.cropdetect.y2=209
++lavfi.cropdetect.w=280
++lavfi.cropdetect.h=180
++lavfi.cropdetect.x=20
++lavfi.cropdetect.y=30
++lavfi.cropdetect.limit=0.094118
+diff --git a/tests/ref/fate/filter-cropdetect-p010 b/tests/ref/fate/filter-cropdetect-p010
+new file mode 100644
+index 0000000000..d0f430a843
+--- /dev/null
++++ b/tests/ref/fate/filter-cropdetect-p010
+@@ -0,0 +1,90 @@
++frame:2    pts:2       pts_time:0.08
++lavfi.cropdetect.x1=16
++lavfi.cropdetect.x2=337
++lavfi.cropdetect.y1=34
++lavfi.cropdetect.y2=215
++lavfi.cropdetect.w=322
++lavfi.cropdetect.h=182
++lavfi.cropdetect.x=16
++lavfi.cropdetect.y=34
++lavfi.cropdetect.limit=0.094118
++frame:3    pts:3       pts_time:0.12
++lavfi.cropdetect.x1=16
++lavfi.cropdetect.x2=337
++lavfi.cropdetect.y1=34
++lavfi.cropdetect.y2=215
++lavfi.cropdetect.w=322
++lavfi.cropdetect.h=182
++lavfi.cropdetect.x=16
++lavfi.cropdetect.y=34
++lavfi.cropdetect.limit=0.094118
++frame:4    pts:4       pts_time:0.16
++lavfi.cropdetect.x1=16
++lavfi.cropdetect.x2=337
++lavfi.cropdetect.y1=34
++lavfi.cropdetect.y2=215
++lavfi.cropdetect.w=322
++lavfi.cropdetect.h=182
++lavfi.cropdetect.x=16
++lavfi.cropdetect.y=34
++lavfi.cropdetect.limit=0.094118
++frame:5    pts:5       pts_time:0.2
++lavfi.cropdetect.x1=16
++lavfi.cropdetect.x2=337
++lavfi.cropdetect.y1=34
++lavfi.cropdetect.y2=215
++lavfi.cropdetect.w=322
++lavfi.cropdetect.h=182
++lavfi.cropdetect.x=16
++lavfi.cropdetect.y=34
++lavfi.cropdetect.limit=0.094118
++frame:6    pts:6       pts_time:0.24
++lavfi.cropdetect.x1=16
++lavfi.cropdetect.x2=337
++lavfi.cropdetect.y1=34
++lavfi.cropdetect.y2=215
++lavfi.cropdetect.w=322
++lavfi.cropdetect.h=182
++lavfi.cropdetect.x=16
++lavfi.cropdetect.y=34
++lavfi.cropdetect.limit=0.094118
++frame:7    pts:7       pts_time:0.28
++lavfi.cropdetect.x1=16
++lavfi.cropdetect.x2=337
++lavfi.cropdetect.y1=34
++lavfi.cropdetect.y2=215
++lavfi.cropdetect.w=322
++lavfi.cropdetect.h=182
++lavfi.cropdetect.x=16
++lavfi.cropdetect.y=34
++lavfi.cropdetect.limit=0.094118
++frame:8    pts:8       pts_time:0.32
++lavfi.cropdetect.x1=16
++lavfi.cropdetect.x2=337
++lavfi.cropdetect.y1=34
++lavfi.cropdetect.y2=215
++lavfi.cropdetect.w=322
++lavfi.cropdetect.h=182
++lavfi.cropdetect.x=16
++lavfi.cropdetect.y=34
++lavfi.cropdetect.limit=0.094118
++frame:9    pts:9       pts_time:0.36
++lavfi.cropdetect.x1=16
++lavfi.cropdetect.x2=337
++lavfi.cropdetect.y1=34
++lavfi.cropdetect.y2=215
++lavfi.cropdetect.w=322
++lavfi.cropdetect.h=182
++lavfi.cropdetect.x=16
++lavfi.cropdetect.y=34
++lavfi.cropdetect.limit=0.094118
++frame:10   pts:10      pts_time:0.4
++lavfi.cropdetect.x1=16
++lavfi.cropdetect.x2=337
++lavfi.cropdetect.y1=34
++lavfi.cropdetect.y2=215
++lavfi.cropdetect.w=322
++lavfi.cropdetect.h=182
++lavfi.cropdetect.x=16
++lavfi.cropdetect.y=34
++lavfi.cropdetect.limit=0.094118
+diff --git a/tests/ref/fate/filter-cropdetect-yuv420p b/tests/ref/fate/filter-cropdetect-yuv420p
+new file mode 100644
+index 0000000000..579ed2a16a
+--- /dev/null
++++ b/tests/ref/fate/filter-cropdetect-yuv420p
+@@ -0,0 +1,90 @@
++frame:2    pts:2       pts_time:0.08
++lavfi.cropdetect.x1=28
++lavfi.cropdetect.x2=327
++lavfi.cropdetect.y1=0
++lavfi.cropdetect.y2=239
++lavfi.cropdetect.w=300
++lavfi.cropdetect.h=240
++lavfi.cropdetect.x=28
++lavfi.cropdetect.y=0
++lavfi.cropdetect.limit=0.094118
++frame:3    pts:3       pts_time:0.12
++lavfi.cropdetect.x1=28
++lavfi.cropdetect.x2=327
++lavfi.cropdetect.y1=0
++lavfi.cropdetect.y2=239
++lavfi.cropdetect.w=300
++lavfi.cropdetect.h=240
++lavfi.cropdetect.x=28
++lavfi.cropdetect.y=0
++lavfi.cropdetect.limit=0.094118
++frame:4    pts:4       pts_time:0.16
++lavfi.cropdetect.x1=28
++lavfi.cropdetect.x2=327
++lavfi.cropdetect.y1=0
++lavfi.cropdetect.y2=239
++lavfi.cropdetect.w=300
++lavfi.cropdetect.h=240
++lavfi.cropdetect.x=28
++lavfi.cropdetect.y=0
++lavfi.cropdetect.limit=0.094118
++frame:5    pts:5       pts_time:0.2
++lavfi.cropdetect.x1=28
++lavfi.cropdetect.x2=327
++lavfi.cropdetect.y1=0
++lavfi.cropdetect.y2=239
++lavfi.cropdetect.w=300
++lavfi.cropdetect.h=240
++lavfi.cropdetect.x=28
++lavfi.cropdetect.y=0
++lavfi.cropdetect.limit=0.094118
++frame:6    pts:6       pts_time:0.24
++lavfi.cropdetect.x1=28
++lavfi.cropdetect.x2=327
++lavfi.cropdetect.y1=0
++lavfi.cropdetect.y2=239
++lavfi.cropdetect.w=300
++lavfi.cropdetect.h=240
++lavfi.cropdetect.x=28
++lavfi.cropdetect.y=0
++lavfi.cropdetect.limit=0.094118
++frame:7    pts:7       pts_time:0.28
++lavfi.cropdetect.x1=28
++lavfi.cropdetect.x2=327
++lavfi.cropdetect.y1=0
++lavfi.cropdetect.y2=239
++lavfi.cropdetect.w=300
++lavfi.cropdetect.h=240
++lavfi.cropdetect.x=28
++lavfi.cropdetect.y=0
++lavfi.cropdetect.limit=0.094118
++frame:8    pts:8       pts_time:0.32
++lavfi.cropdetect.x1=28
++lavfi.cropdetect.x2=327
++lavfi.cropdetect.y1=0
++lavfi.cropdetect.y2=239
++lavfi.cropdetect.w=300
++lavfi.cropdetect.h=240
++lavfi.cropdetect.x=28
++lavfi.cropdetect.y=0
++lavfi.cropdetect.limit=0.094118
++frame:9    pts:9       pts_time:0.36
++lavfi.cropdetect.x1=28
++lavfi.cropdetect.x2=327
++lavfi.cropdetect.y1=0
++lavfi.cropdetect.y2=239
++lavfi.cropdetect.w=300
++lavfi.cropdetect.h=240
++lavfi.cropdetect.x=28
++lavfi.cropdetect.y=0
++lavfi.cropdetect.limit=0.094118
++frame:10   pts:10      pts_time:0.4
++lavfi.cropdetect.x1=28
++lavfi.cropdetect.x2=327
++lavfi.cropdetect.y1=0
++lavfi.cropdetect.y2=239
++lavfi.cropdetect.w=300
++lavfi.cropdetect.h=240
++lavfi.cropdetect.x=28
++lavfi.cropdetect.y=0
++lavfi.cropdetect.limit=0.094118
+diff --git a/tests/ref/fate/filter-cropdetect-yuv444p10 b/tests/ref/fate/filter-cropdetect-yuv444p10
+new file mode 100644
+index 0000000000..3397ee7fa6
+--- /dev/null
++++ b/tests/ref/fate/filter-cropdetect-yuv444p10
+@@ -0,0 +1,90 @@
++frame:2    pts:2       pts_time:0.08
++lavfi.cropdetect.x1=22
++lavfi.cropdetect.x2=277
++lavfi.cropdetect.y1=28
++lavfi.cropdetect.y2=171
++lavfi.cropdetect.w=256
++lavfi.cropdetect.h=144
++lavfi.cropdetect.x=22
++lavfi.cropdetect.y=28
++lavfi.cropdetect.limit=0.094118
++frame:3    pts:3       pts_time:0.12
++lavfi.cropdetect.x1=22
++lavfi.cropdetect.x2=277
++lavfi.cropdetect.y1=28
++lavfi.cropdetect.y2=171
++lavfi.cropdetect.w=256
++lavfi.cropdetect.h=144
++lavfi.cropdetect.x=22
++lavfi.cropdetect.y=28
++lavfi.cropdetect.limit=0.094118
++frame:4    pts:4       pts_time:0.16
++lavfi.cropdetect.x1=22
++lavfi.cropdetect.x2=277
++lavfi.cropdetect.y1=28
++lavfi.cropdetect.y2=171
++lavfi.cropdetect.w=256
++lavfi.cropdetect.h=144
++lavfi.cropdetect.x=22
++lavfi.cropdetect.y=28
++lavfi.cropdetect.limit=0.094118
++frame:5    pts:5       pts_time:0.2
++lavfi.cropdetect.x1=22
++lavfi.cropdetect.x2=277
++lavfi.cropdetect.y1=28
++lavfi.cropdetect.y2=171
++lavfi.cropdetect.w=256
++lavfi.cropdetect.h=144
++lavfi.cropdetect.x=22
++lavfi.cropdetect.y=28
++lavfi.cropdetect.limit=0.094118
++frame:6    pts:6       pts_time:0.24
++lavfi.cropdetect.x1=22
++lavfi.cropdetect.x2=277
++lavfi.cropdetect.y1=28
++lavfi.cropdetect.y2=171
++lavfi.cropdetect.w=256
++lavfi.cropdetect.h=144
++lavfi.cropdetect.x=22
++lavfi.cropdetect.y=28
++lavfi.cropdetect.limit=0.094118
++frame:7    pts:7       pts_time:0.28
++lavfi.cropdetect.x1=22
++lavfi.cropdetect.x2=277
++lavfi.cropdetect.y1=28
++lavfi.cropdetect.y2=171
++lavfi.cropdetect.w=256
++lavfi.cropdetect.h=144
++lavfi.cropdetect.x=22
++lavfi.cropdetect.y=28
++lavfi.cropdetect.limit=0.094118
++frame:8    pts:8       pts_time:0.32
++lavfi.cropdetect.x1=22
++lavfi.cropdetect.x2=277
++lavfi.cropdetect.y1=28
++lavfi.cropdetect.y2=171
++lavfi.cropdetect.w=256
++lavfi.cropdetect.h=144
++lavfi.cropdetect.x=22
++lavfi.cropdetect.y=28
++lavfi.cropdetect.limit=0.094118
++frame:9    pts:9       pts_time:0.36
++lavfi.cropdetect.x1=22
++lavfi.cropdetect.x2=277
++lavfi.cropdetect.y1=28
++lavfi.cropdetect.y2=171
++lavfi.cropdetect.w=256
++lavfi.cropdetect.h=144
++lavfi.cropdetect.x=22
++lavfi.cropdetect.y=28
++lavfi.cropdetect.limit=0.094118
++frame:10   pts:10      pts_time:0.4
++lavfi.cropdetect.x1=22
++lavfi.cropdetect.x2=277
++lavfi.cropdetect.y1=28
++lavfi.cropdetect.y2=171
++lavfi.cropdetect.w=256
++lavfi.cropdetect.h=144
++lavfi.cropdetect.x=22
++lavfi.cropdetect.y=28
++lavfi.cropdetect.limit=0.094118
+-- 
+2.43.0
+
