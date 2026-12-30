@@ -133,7 +133,6 @@ local function cancel_pending_crop()
     end
 end
 
--- Applies a detected crop once it has not changed for DEBOUNCE_SECONDS.
 local function debounce_crop(crop)
     local state = autocrop_state
     if state.applied and is_same_crop(crop, state.applied) then

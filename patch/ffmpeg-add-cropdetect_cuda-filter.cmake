@@ -6,7 +6,6 @@ if(NOT PATCH)
     string(REGEX REPLACE "\\.cmake$" ".patch" PATCH "${CMAKE_CURRENT_LIST_FILE}")
 endif()
 
-# The new files come from the patch.
 set(new_files
     libavfilter/vf_cropdetect_cuda.c
     libavfilter/vf_cropdetect_cuda.cu
