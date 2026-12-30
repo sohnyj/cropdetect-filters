@@ -1,0 +1,98 @@
+name: FATE
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  fate:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check out FFmpeg
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: FFmpeg/FFmpeg
+          ref: master
+          path: ffmpeg
+
+      - name: Check out nv-codec-headers
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: FFmpeg/nv-codec-headers
+          ref: master
+          path: nv-codec-headers
+
+      - name: Record FFmpeg revision
+        run: git -C ffmpeg log -1 --format='FFmpeg %H (%cI)' | tee -a "${GITHUB_STEP_SUMMARY}"
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            clang glslang-tools libvulkan-dev mesa-vulkan-drivers
+          sudo make -C nv-codec-headers install
+
+      - name: Apply patches
+        run: |
+          for name in cropdetect_vulkan-filter cropdetect_cuda-filter cropdetect-fate-tests; do
+            cmake -DSOURCE_DIR="${PWD}/ffmpeg" -P "patch/ffmpeg-add-${name}.cmake"
+          done
+
+      - name: Configure
+        run: |
+          mkdir build
+          cd build
+          ../ffmpeg/configure \
+            --disable-everything \
+            --disable-autodetect \
+            --disable-doc \
+            --disable-x86asm \
+            --assert-level=2 \
+            --enable-gpl \
+            --enable-vulkan \
+            --enable-ffnvcodec \
+            --enable-cuda-llvm \
+            --enable-filter=cropdetect,cropdetect_vulkan,cropdetect_cuda \
+            --enable-filter=hwupload,hwupload_cuda,testsrc2,pad,format,scale,drawbox,sendcmd,metadata \
+            --enable-encoder=wrapped_avframe \
+            --enable-muxer=null \
+            --enable-protocol=file,pipe
+
+      - name: Build
+        run: make -C build -j"$(nproc)" ffmpeg
+
+      # FATE leaves out the tests of a filter that is not configured and still
+      # succeeds, so their absence has to be an error here.
+      - name: Check that no test is left out
+        run: |
+          make -s -C build fate-list > fate-list.txt
+          for filter in cropdetect cropdetect_vulkan cropdetect_cuda; do
+            if ! grep "^fate-filter-${filter}-" fate-list.txt; then
+              echo "::error::The tests of ${filter} are not configured"
+              exit 1
+            fi
+          done
+
+      - name: Run tests
+        run: make -C build -k fate-filter-cropdetect fate-filter-cropdetect_vulkan
+
+      - name: Upload logs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fate-logs
+          path: |
+            build/ffbuild/config.log
+            build/tests/data/fate/
+          if-no-files-found: ignore
