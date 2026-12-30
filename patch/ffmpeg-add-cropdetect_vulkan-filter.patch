@@ -1,4 +1,4 @@
-From a810e65127864a888c74ec09110880a277b263df Mon Sep 17 00:00:00 2001
+From 4547422fee597a535878cae6dbf73669efb9924e Mon Sep 17 00:00:00 2001
 From: sohnyj <271139641+sohnyj@users.noreply.github.com>
 Date: Mon, 12 Oct 2026 22:43:43 +0900
 Subject: [PATCH] avfilter: add cropdetect_vulkan filter
@@ -30,10 +30,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  create mode 100644 libavfilter/vulkan/cropdetect.comp.glsl
 
 diff --git a/configure b/configure
-index 33cd63d7cd..c955c035c5 100755
+index 4bfe0cfe89..f076c78f3a 100755
 --- a/configure
 +++ b/configure
-@@ -4176,6 +4176,7 @@ coreimagesrc_filter_deps="coreimage appkit"
+@@ -4189,6 +4189,7 @@ coreimagesrc_filter_deps="coreimage appkit"
  coreimagesrc_filter_extralibs="-framework OpenGL"
  cover_rect_filter_deps="avcodec avformat gpl"
  cropdetect_filter_deps="gpl"
@@ -42,10 +42,10 @@ index 33cd63d7cd..c955c035c5 100755
  deinterlace_qsv_filter_select="qsvvpp"
  deinterlace_vaapi_filter_deps="vaapi"
 diff --git a/doc/filters.texi b/doc/filters.texi
-index 9d7fd4132c..26f62e4d33 100644
+index 9686927d9a..9b770e675b 100644
 --- a/doc/filters.texi
 +++ b/doc/filters.texi
-@@ -30302,6 +30302,63 @@ Set "MPEG" range (16-235 in case of 8-bit luma).
+@@ -30622,6 +30622,63 @@ Set "MPEG" range (16-235 in case of 8-bit luma).
  
  @end table
  
@@ -110,10 +110,10 @@ index 9d7fd4132c..26f62e4d33 100644
  
  Flips an image vertically.
 diff --git a/libavfilter/Makefile b/libavfilter/Makefile
-index 59195842c2..66df3b85e8 100644
+index 2517231473..d327739bd6 100644
 --- a/libavfilter/Makefile
 +++ b/libavfilter/Makefile
-@@ -264,6 +264,7 @@ OBJS-$(CONFIG_CORR_FILTER)                   += vf_corr.o framesync.o
+@@ -265,6 +265,7 @@ OBJS-$(CONFIG_CORR_FILTER)                   += vf_corr.o framesync.o
  OBJS-$(CONFIG_COVER_RECT_FILTER)             += vf_cover_rect.o lavfutils.o
  OBJS-$(CONFIG_CROP_FILTER)                   += vf_crop.o
  OBJS-$(CONFIG_CROPDETECT_FILTER)             += vf_cropdetect.o edge_common.o
@@ -122,10 +122,10 @@ index 59195842c2..66df3b85e8 100644
  OBJS-$(CONFIG_CURVES_FILTER)                 += vf_curves.o
  OBJS-$(CONFIG_DATASCOPE_FILTER)              += vf_datascope.o
 diff --git a/libavfilter/allfilters.c b/libavfilter/allfilters.c
-index 9f07bf83dc..9c2c500e6c 100644
+index ea2aecdd5d..4446be4996 100644
 --- a/libavfilter/allfilters.c
 +++ b/libavfilter/allfilters.c
-@@ -239,6 +239,7 @@ extern const FFFilter ff_vf_corr;
+@@ -240,6 +240,7 @@ extern const FFFilter ff_vf_corr;
  extern const FFFilter ff_vf_cover_rect;
  extern const FFFilter ff_vf_crop;
  extern const FFFilter ff_vf_cropdetect;

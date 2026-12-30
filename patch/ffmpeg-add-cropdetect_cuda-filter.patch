@@ -1,4 +1,4 @@
-From 7a753b989a200c17f4be99320d9f4191ccad66eb Mon Sep 17 00:00:00 2001
+From 5438912733bcd685421d114699f735f3d5f03988 Mon Sep 17 00:00:00 2001
 From: sohnyj <271139641+sohnyj@users.noreply.github.com>
 Date: Sat, 7 Nov 2026 17:54:29 +0000
 Subject: [PATCH] avfilter: add cropdetect_cuda filter
@@ -43,10 +43,10 @@ index d08511f72a..35f0875ea1 100644
  #define __align__(N) __attribute__((aligned(N)))
  #define __inline__ __inline__ __attribute__((always_inline))
 diff --git a/configure b/configure
-index 33cd63d7cd..cf1984b4ad 100755
+index 4bfe0cfe89..bc0953fcd1 100755
 --- a/configure
 +++ b/configure
-@@ -4176,6 +4176,8 @@ coreimagesrc_filter_deps="coreimage appkit"
+@@ -4189,6 +4189,8 @@ coreimagesrc_filter_deps="coreimage appkit"
  coreimagesrc_filter_extralibs="-framework OpenGL"
  cover_rect_filter_deps="avcodec avformat gpl"
  cropdetect_filter_deps="gpl"
@@ -56,10 +56,10 @@ index 33cd63d7cd..cf1984b4ad 100755
  deinterlace_qsv_filter_select="qsvvpp"
  deinterlace_vaapi_filter_deps="vaapi"
 diff --git a/doc/filters.texi b/doc/filters.texi
-index 9d7fd4132c..8aea5840ca 100644
+index 9686927d9a..f7a2ba5f3e 100644
 --- a/doc/filters.texi
 +++ b/doc/filters.texi
-@@ -28198,6 +28198,64 @@ JPEG (full) range
+@@ -28518,6 +28518,64 @@ JPEG (full) range
  
  @end table
  
@@ -125,10 +125,10 @@ index 9d7fd4132c..8aea5840ca 100644
  @section overlay_cuda
  
 diff --git a/libavfilter/Makefile b/libavfilter/Makefile
-index 59195842c2..e6689d9b34 100644
+index 2517231473..48abf577b6 100644
 --- a/libavfilter/Makefile
 +++ b/libavfilter/Makefile
-@@ -264,6 +264,8 @@ OBJS-$(CONFIG_CORR_FILTER)                   += vf_corr.o framesync.o
+@@ -265,6 +265,8 @@ OBJS-$(CONFIG_CORR_FILTER)                   += vf_corr.o framesync.o
  OBJS-$(CONFIG_COVER_RECT_FILTER)             += vf_cover_rect.o lavfutils.o
  OBJS-$(CONFIG_CROP_FILTER)                   += vf_crop.o
  OBJS-$(CONFIG_CROPDETECT_FILTER)             += vf_cropdetect.o edge_common.o
@@ -138,10 +138,10 @@ index 59195842c2..e6689d9b34 100644
  OBJS-$(CONFIG_CURVES_FILTER)                 += vf_curves.o
  OBJS-$(CONFIG_DATASCOPE_FILTER)              += vf_datascope.o
 diff --git a/libavfilter/allfilters.c b/libavfilter/allfilters.c
-index 9f07bf83dc..e1279d0727 100644
+index ea2aecdd5d..d1757f079e 100644
 --- a/libavfilter/allfilters.c
 +++ b/libavfilter/allfilters.c
-@@ -239,6 +239,7 @@ extern const FFFilter ff_vf_corr;
+@@ -240,6 +240,7 @@ extern const FFFilter ff_vf_corr;
  extern const FFFilter ff_vf_cover_rect;
  extern const FFFilter ff_vf_crop;
  extern const FFFilter ff_vf_cropdetect;
